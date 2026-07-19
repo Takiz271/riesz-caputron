@@ -90,3 +90,5 @@ shows the figure.
 Built on the original Caputron implementation by N. M. Gyöngyössy, G. Erős,
 and J. Botzheim (ELTE), released under their repository above. This extension
 is independent and preliminary.
+
+Implementation was written with AI assistance (code generation); the experimental design, the fractional-calculus formulation, and the analysis are my own. All results were verified by running the notebooks.
