@@ -1,0 +1,92 @@
+# Riesz–Caputron: a two-sided extension of Caputo-derivative Tempotron training
+
+A small, reproducible study extending the Caputron optimizer from
+Gyöngyössy, Erős & Botzheim, *"Exploring the Effects of Caputo Fractional
+Derivative in Spiking Neural Network Training"* ([Electronics 2022, 11, 2114](https://doi.org/10.3390/electronics11142114);
+[original code](https://github.com/nata108/Caputron)) from the one-sided
+(left) Caputo derivative to the two-sided **Riesz–Caputo** operator.
+
+Everything here runs in Colab with **Runtime → Run all**. By default the
+notebooks use the offline 8×8 `sklearn` digits set so they run in minutes
+with no download; set `USE_REAL_MNIST = True` in the config cell for the
+full benchmark.
+
+## What this adds
+
+The paper's Caputron acts along the weight-value axis of each postsynaptic
+row, between the row minimum `c` and maximum `d`. Because `dE/dw` is constant
+in `w` for the single-spike Tempotron, each fractional operator collapses to a
+multiplicative weight-normalization coefficient. `CaputronExt` implements four:
+
+| mode    | coefficient                                | effect                          |
+|---------|--------------------------------------------|---------------------------------|
+| `left`  | `(w − c)^(1−α)`                            | freezes small weights (paper's Caputron) |
+| `right` | `(d − w)^(1−α)`                            | freezes large weights           |
+| `riesz` | `½[(w − c)^(1−α) + (d − w)^(1−α)]`         | freezes both extremes           |
+| `split` | left where potentiating, right where depressing | direction-routed          |
+
+The Riesz–Caputo derivative of order α ∈ (0,1) on `[c, d]` is
+`½[ ᶜD^α_{c+} f + (−1)^n ᶜD^α_{d−} f ]`; for constant `f'` the signs cancel and
+it reduces to the symmetric coefficient above. The paper's Caputron is the
+`(w − c)` term alone. `left` mode reproduces the released `Caputron.py`
+exactly (same `Γ(α)` normalization, same sign term).
+
+
+- **`Riesz_Caputron_MultiSeed_Colab.ipynb`** — reproduces the paper's result
+  (Caputron beats gradient descent over 20 seeds) and runs left / right /
+  riesz / split with a paired Wilcoxon test + Holm correction.
+- **`Riesz_Caputron_AlphaSweep_Colab.ipynb`** — sweeps α from 0.1 to 0.9 for
+  each operator; plots accuracy and weight-spread (CV) against α.
+- **`Riesz_Caputron_ConvergenceFigure_Colab.ipynb`** — accuracy-vs-epoch for
+  left vs right at α = 0.3 / 0.5 / 0.8, plus a fine learning-rate sweep for
+  `left` at α = 0.3.
+<!-- Include the next line only if you widen the CliffDiagnostic lr grid to
+     cover 1–2; otherwise its auto-verdict contradicts ConvergenceFigure. -->
+- **`Riesz_Caputron_CliffDiagnostic_Colab.ipynb`** — isolates whether `left`'s
+  low-α failure is undertraining or an effective-step-size effect, one knob at
+  a time.
+
+## Preliminary findings (offline 8×8 digits)
+
+1. **At the paper's recommended α ∈ [0.7, 0.9], left / right / riesz tie on
+   accuracy.** The direction of the asymmetry changes the *weight
+   distribution* (left is sparsest in the range where it trains) but not the
+   accuracy — only that the operator is fractional seems to matter there.
+
+2. **At a fixed learning rate, `left` falls off a cliff below α ≈ 0.6 while
+   right and riesz stay trainable, and a larger learning rate recovers `left`
+   down to α = 0.3** (lr ≈ 1–2 beats the right reference). Two mechanisms are
+   at work: the shared `1/[Γ(α)(1−α)]` normalization shrinks the *global* step
+   to about 0.11× at α = 0.3 relative to α = 0.8, setting where the cliff sits;
+   the `(w − c)^(1−α)` coefficient then freezes the (majority) sub-mean weights,
+   which is what makes the failure specific to `left`. So the `[0.7, 0.9]`
+   sweet spot looks partly like a fixed-learning-rate artifact rather than a
+   pure property of the derivative order.
+
+3. **Normalization note:** the released code divides by `Γ(α)`
+   (`self.gamma = gamma(alpha)`), whereas Eq. (12)/(16) of the paper use
+   `Γ(1−α)`. With `Γ(1−α)` the global step is nearly α-independent
+   (`1/Γ(2−α) ≈ 1.1` across the range), so this choice is a large part of the
+   α-dependence in finding 2. `CaputronExt(paper_norm=True)` switches to the
+   `Γ(1−α)` convention for comparison.
+
+These are preliminary results on 8×8 digits only — not MNIST or the UCI sets
+from the paper. The obvious next step is to repeat on real MNIST and UCI at
+matched effective learning rate (or under the `Γ(1−α)` normalization) to see
+whether the sweet spot moves or flattens.
+
+
+Open any notebook in Colab and **Runtime → Run all**:
+
+```
+https://colab.research.google.com/github/<your-username>/<repo-name>/blob/main/Riesz_Caputron_MultiSeed_Colab.ipynb
+```
+
+(swap in the other notebook filenames for the rest). Each notebook clones the
+original repo, writes `src/optimizer/CaputronExt.py`, runs the experiment, and
+shows the figure.
+
+
+Built on the original Caputron implementation by N. M. Gyöngyössy, G. Erős,
+and J. Botzheim (ELTE), released under their repository above. This extension
+is independent and preliminary.
